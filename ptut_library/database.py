@@ -1,0 +1,91 @@
+"""Database engine, session management, and SQLite/PostgreSQL setup."""
+
+from __future__ import annotations
+
+import os
+from contextlib import contextmanager
+from typing import Iterator
+
+from dotenv import load_dotenv
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from ptut_library.models import LibrarySettings
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ptut_library.db")
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+_connect_args = {"check_same_thread": False} if IS_SQLITE else {}
+
+engine: Engine = create_engine(
+    DATABASE_URL,
+    echo=False,
+    pool_pre_ping=True,
+    connect_args=_connect_args,
+)
+
+
+@event.listens_for(Engine, "connect")
+def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
+    """Enforce foreign-key constraints on SQLite to match PostgreSQL behavior."""
+    if IS_SQLITE:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+@contextmanager
+def get_session() -> Iterator[Session]:
+    """Provide a transactional SQLModel session with clean rollback on error."""
+    with Session(engine, expire_on_commit=False) as session:
+        try:
+            yield session
+        except Exception:
+            session.rollback()
+            raise
+
+
+def ensure_default_settings(session: Session) -> LibrarySettings:
+    """Guarantee singleton row id=1 exists in library_settings."""
+    settings = session.get(LibrarySettings, 1)
+    if settings is None:
+        settings = LibrarySettings(id=1)
+        session.add(settings)
+        session.commit()
+        session.refresh(settings)
+    return settings
+
+
+def _ensure_username_column() -> None:
+    """Add username column to legacy SQLite users table if migrating from an older DB."""
+    if not IS_SQLITE:
+        return
+    with engine.begin() as conn:
+        cols = {
+            row[1]
+            for row in conn.exec_driver_sql("PRAGMA table_info(users)").fetchall()
+        }
+        if cols and "username" not in cols:
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN username VARCHAR(80)")
+            conn.exec_driver_sql(
+                "UPDATE users SET username = LOWER(email) WHERE username IS NULL OR username = ''"
+            )
+            conn.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"
+            )
+
+
+def init_db() -> None:
+    """Create all tables (if missing), migrate legacy username column, and remove default accounts."""
+    # Ensure models are imported before metadata.create_all
+    from ptut_library import models as _models  # noqa: F401
+
+    SQLModel.metadata.create_all(engine)
+    _ensure_username_column()
+    with get_session() as session:
+        ensure_default_settings(session)
+        session.exec(select(LibrarySettings).where(LibrarySettings.id == 1)).first()
+

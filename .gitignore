@@ -1,0 +1,34 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.ptut_data/
+.aistudio/
+
+# Local credentials and private key material
+.npmrc
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+secrets/
+.secrets/
+
+# Local databases and Python runtime files
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
