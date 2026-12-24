@@ -28,7 +28,6 @@ class AuthState(rx.State):
     user_name: str = ""
     user_email: str = ""
     user_role: str = ""  # "admin" | ""
-    student_id: int = 0
     student_roll: str = ""
     student_dept: str = ""
     is_authenticated: bool = False
@@ -100,7 +99,6 @@ class AuthState(rx.State):
         self.user_name = ""
         self.user_email = ""
         self.user_role = ""
-        self.student_id = 0
         self.student_roll = ""
         self.student_dept = ""
         self.is_authenticated = False
@@ -124,7 +122,6 @@ class AuthState(rx.State):
             self.user_role = user.role.value
             self.is_authenticated = True
             self.is_checked = True
-            self.student_id = 0
             self.student_roll = ""
             self.student_dept = ""
             return True

@@ -78,6 +78,31 @@ def _ensure_username_column() -> None:
             )
 
 
+def _ensure_fine_source_columns(target_engine: Engine = engine) -> None:
+    """Add source book/copy links used by imported fine records."""
+    with target_engine.begin() as conn:
+        if target_engine.dialect.name == "sqlite":
+            columns = {
+                row[1]
+                for row in conn.exec_driver_sql("PRAGMA table_info(fines)").fetchall()
+            }
+        else:
+            from sqlalchemy import inspect
+
+            columns = {column["name"] for column in inspect(conn).get_columns("fines")}
+
+        if not columns:
+            return
+        if "book_id" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE fines ADD COLUMN book_id INTEGER REFERENCES books(id)"
+            )
+        if "copy_id" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE fines ADD COLUMN copy_id INTEGER REFERENCES book_copies(id)"
+            )
+
+
 def init_db() -> None:
     """Create all tables (if missing), migrate legacy username column, and remove default accounts."""
     # Ensure models are imported before metadata.create_all
@@ -85,6 +110,7 @@ def init_db() -> None:
 
     SQLModel.metadata.create_all(engine)
     _ensure_username_column()
+    _ensure_fine_source_columns(engine)
     with get_session() as session:
         ensure_default_settings(session)
         session.exec(select(LibrarySettings).where(LibrarySettings.id == 1)).first()

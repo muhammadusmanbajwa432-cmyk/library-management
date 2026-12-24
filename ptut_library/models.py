@@ -265,6 +265,8 @@ class Fine(SQLModel, table=True):
     student_id: int = Field(foreign_key="students.id", index=True)
     loan_id: Optional[int] = Field(default=None, foreign_key="loans.id", index=True)
     loss_record_id: Optional[int] = Field(default=None, foreign_key="loss_records.id", index=True)
+    book_id: Optional[int] = Field(default=None, foreign_key="books.id", index=True)
+    copy_id: Optional[int] = Field(default=None, foreign_key="book_copies.id", index=True)
     fine_type: FineType = Field(index=True)
     amount: Decimal = Field(sa_column=Column(Numeric(10, 2), nullable=False))
     calculation_detail: str = Field(sa_column=Column(Text, nullable=False))

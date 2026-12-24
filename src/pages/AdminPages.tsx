@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FileSpreadsheet, FileText, RotateCcw } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, RotateCcw } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
 import {
   DEPARTMENTS,
@@ -23,6 +23,25 @@ import {
   tdCls,
   thCls,
 } from '../components/ui';
+import type { LibraryDatabase } from '../types/library';
+
+function downloadMigrationBackup(db: LibraryDatabase) {
+  const backup = {
+    format: 'ptut-library-browser-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: db,
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `ptut-library-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function ActivityPage() {
   const { db } = useLibrary();
@@ -405,10 +424,16 @@ export function SettingsPage() {
         title="Library Rules & Settings"
         subtitle="Edits take effect immediately for all new issues, returns, damage assessments, and lost fines."
         actions={
-          <button type="button" onClick={() => setResetOpen(true)} className={btnSecondaryCls}>
-            <RotateCcw className="w-4 h-4" />
-            Reset Demo Data
-          </button>
+          <>
+            <button type="button" onClick={() => downloadMigrationBackup(db)} className={btnSecondaryCls}>
+              <Download className="w-4 h-4" />
+              Download Migration Backup
+            </button>
+            <button type="button" onClick={() => setResetOpen(true)} className={btnSecondaryCls}>
+              <RotateCcw className="w-4 h-4" />
+              Reset Demo Data
+            </button>
+          </>
         }
       />
 

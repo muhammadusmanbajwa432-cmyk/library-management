@@ -12,7 +12,7 @@ config = rx.Config(
     app_name="ptut_library",
     db_url=DATABASE_URL,
     tailwind=None,
-    frontend_port=3000,
+    frontend_port=int(os.getenv("FRONTEND_PORT", "3001")),
     backend_port=8000,
     telemetry_enabled=False,
 )
