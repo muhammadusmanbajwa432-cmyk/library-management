@@ -4,9 +4,9 @@ import os
 from dotenv import load_dotenv
 import reflex as rx
 
-load_dotenv()
+from ptut_library.database import DATABASE_URL
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ptut_library.db")
+load_dotenv()
 
 config = rx.Config(
     app_name="ptut_library",

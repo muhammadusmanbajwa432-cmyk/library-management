@@ -172,14 +172,17 @@ class BooksState(rx.State):
         self.f_initial_copies = "1"
         self.show_book_form = True
 
-    def open_edit_book(self, book_id_str: str) -> None:
+    async def open_edit_book(self, book_id_str: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.clear_messages()
         bid = int(book_id_str)
         with get_session() as session:
             bk = session.get(Book, bid)
             if bk is None:
                 self.error_msg = "Book not found."
-                return
+                return None
             self.editing_book_id = bk.id or 0
             self.f_title = bk.title
             self.f_author = bk.author
@@ -191,6 +194,7 @@ class BooksState(rx.State):
             self.f_shelf = bk.shelf_location
             self.f_description = bk.description or ""
             self.show_book_form = True
+        return None
 
     async def save_book(self):
         auth = await self.get_state(AuthState)
@@ -341,7 +345,10 @@ class BooksState(rx.State):
         except PermissionError as exc:
             self.error_msg = str(exc)
 
-    def open_copies_modal(self, book_id_str: str, title: str) -> None:
+    async def open_copies_modal(self, book_id_str: str, title: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.clear_messages()
         self.selected_book_id = int(book_id_str)
         self.selected_book_title = title
@@ -350,6 +357,7 @@ class BooksState(rx.State):
         self.new_copy_notes = ""
         self._reload_copies()
         self.show_copies_dialog = True
+        return None
 
     def _reload_copies(self) -> None:
         with get_session() as session:

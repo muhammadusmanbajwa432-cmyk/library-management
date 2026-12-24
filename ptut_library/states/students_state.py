@@ -164,12 +164,16 @@ class StudentsState(rx.State):
         self.f_phone = ""
         self.show_student_form = True
 
-    def open_edit_student(self, student_id_str: str) -> None:
+    async def open_edit_student(self, student_id_str: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.clear_messages()
         with get_session() as session:
             st = session.get(Student, int(student_id_str))
             if st is None:
-                return
+                self.error_msg = "Student not found."
+                return None
             self.editing_student_id = st.id or 0
             self.f_roll = st.roll_number
             self.f_name = st.full_name
@@ -179,6 +183,7 @@ class StudentsState(rx.State):
             self.f_email = st.email or ""
             self.f_phone = st.phone or ""
             self.show_student_form = True
+        return None
 
     async def save_student(self):
         auth = await self.get_state(AuthState)

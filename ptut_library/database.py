@@ -15,10 +15,23 @@ from ptut_library.models import LibrarySettings
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ptut_library.db")
+DEFAULT_DATABASE_URL = "sqlite:///./ptut_library.db"
+
+
+def normalize_database_url(url: str) -> str:
+    """Let addresses copied from Neon or similar services work with the psycopg driver."""
+    cleaned = url.strip() or DEFAULT_DATABASE_URL
+    for prefix in ("postgresql://", "postgres://"):
+        if cleaned.startswith(prefix):
+            return "postgresql+psycopg://" + cleaned[len(prefix):]
+    return cleaned
+
+
+DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", ""))
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
-_connect_args = {"check_same_thread": False} if IS_SQLITE else {}
+# Neon shares connections between users, which does not suit prepared statements.
+_connect_args = {"check_same_thread": False} if IS_SQLITE else {"prepare_threshold": None}
 
 engine: Engine = create_engine(
     DATABASE_URL,

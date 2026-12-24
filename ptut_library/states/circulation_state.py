@@ -148,13 +148,16 @@ class CirculationState(rx.State):
             self.copy_map = c_map
         return None
 
-    def set_selected_student(self, label: str) -> None:
+    async def set_selected_student(self, label: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.selected_student_label = label
         self.clear_messages()
         sid = self.student_map.get(label)
         if not sid:
             self.elig_checked = False
-            return
+            return None
         with get_session() as session:
             res = check_student_eligibility(session, sid)
             self.elig_checked = True
@@ -164,6 +167,7 @@ class CirculationState(rx.State):
                 f"Overdue: {res.overdue_count} · Unpaid fines: Rs. {res.unpaid_total:.2f}"
             )
             self.elig_reasons = res.reasons
+        return None
 
     def set_selected_copy(self, label: str) -> None:
         self.selected_copy_label = label
@@ -210,7 +214,7 @@ class CirculationState(rx.State):
             self.issue_notes = ""
             await self.load_issue_desk()
             if self.selected_student_label in self.student_map:
-                self.set_selected_student(self.selected_student_label)
+                await self.set_selected_student(self.selected_student_label)
         except (PermissionError, ValueError) as exc:
             self.error_msg = str(exc)
             self.show_issue_confirm = False
@@ -270,7 +274,10 @@ class CirculationState(rx.State):
             self.active_loans = rows
         return None
 
-    def open_return_dialog(self, loan_id_str: str, label: str) -> None:
+    async def open_return_dialog(self, loan_id_str: str, label: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.clear_messages()
         self.return_target_id = int(loan_id_str)
         self.return_target_label = label
@@ -278,10 +285,15 @@ class CirculationState(rx.State):
         self.return_notes = ""
         self._update_return_preview()
         self.show_return_dialog = True
+        return None
 
-    def set_return_condition(self, value: str) -> None:
+    async def set_return_condition(self, value: str):
+        auth = await self.get_state(AuthState)
+        if not auth.sync_session():
+            return rx.redirect("/login")
         self.return_condition = value
         self._update_return_preview()
+        return None
 
     def _update_return_preview(self) -> None:
         if not self.return_target_id:

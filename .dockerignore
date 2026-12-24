@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!rxconfig.py
+!assets
+!ptut_library
+**/__pycache__

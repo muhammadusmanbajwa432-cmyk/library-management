@@ -23,6 +23,7 @@ from ptut_library.states.circulation_state import CirculationState
 from ptut_library.states.dashboard_state import DashboardState
 from ptut_library.states.fines_state import FinesState
 from ptut_library.states.students_state import StudentsState
+from ptut_library.web_hosting import serve_frontend
 
 # Ensure SQLModel tables, no default logins, sample PTUT dataset, and 201 PDF roster students exist.
 init_db()
@@ -47,6 +48,7 @@ app = rx.App(
         accent_color="indigo",
     ),
     stylesheets=styles.STYLESHEETS,
+    api_transformer=serve_frontend,
     style={
         "font_family": styles.FONT_BODY,
     },
