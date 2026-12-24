@@ -63,6 +63,14 @@ def _student_row(st: dict[str, str]) -> rx.Component:
             rx.hstack(
                 rx.link(rx.button("Profile", size="1", variant="outline", cursor="pointer"), href="/students/" + st["id"]),
                 rx.button("Edit", size="1", variant="ghost", cursor="pointer", on_click=lambda: StudentsState.open_edit_student(st["id"])),
+                rx.button(
+                    "Archive",
+                    size="1",
+                    variant="ghost",
+                    color=styles.COLOR_DANGER,
+                    cursor="pointer",
+                    on_click=lambda: StudentsState.prompt_archive_student(st["id"], st["full_name"]),
+                ),
                 spacing="1",
                 justify="end",
             ),
@@ -101,6 +109,24 @@ def students_page() -> rx.Component:
             max_width="600px",
         ),
         open=StudentsState.show_student_form,
+    )
+
+    archive_dialog = rx.alert_dialog.root(
+        rx.alert_dialog.content(
+            rx.alert_dialog.title("Archive Student"),
+            rx.alert_dialog.description(
+                "Archive " + StudentsState.archive_target_name + "? They will be hidden from the directory and new issues, but their borrowing and fine history is kept."
+            ),
+            rx.hstack(
+                rx.spacer(),
+                rx.button("Cancel", on_click=StudentsState.close_archive_dialog, style=styles.BTN_SECONDARY_STYLE),
+                rx.button("Confirm Archive", on_click=StudentsState.confirm_archive_student, style=styles.BTN_DANGER_STYLE),
+                spacing="2",
+                margin_top="16px",
+                width="100%",
+            ),
+        ),
+        open=StudentsState.show_archive_dialog,
     )
 
     content = rx.vstack(
@@ -145,6 +171,7 @@ def students_page() -> rx.Component:
             style=styles.TABLE_WRAPPER_STYLE,
         ),
         form_dialog,
+        archive_dialog,
         spacing="4",
         width="100%",
     )

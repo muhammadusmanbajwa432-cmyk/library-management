@@ -9,13 +9,9 @@ from sqlmodel import desc, select
 
 from ptut_library.database import get_session
 from ptut_library.models import (
-    Book,
-    BookCopy,
     Fine,
     FineStatus,
     FineType,
-    Loan,
-    LossRecord,
     Student,
     UserRole,
 )
@@ -23,8 +19,14 @@ from ptut_library.services.auth_service import (
     get_student_for_user,
     get_user_by_token,
     require_admin,
+    require_authenticated,
 )
-from ptut_library.services.fine_service import as_utc, mark_fine_paid, waive_fine
+from ptut_library.services.fine_service import (
+    as_utc,
+    get_receipt_details,
+    mark_fine_paid,
+    waive_fine,
+)
 from ptut_library.services.report_service import generate_fine_receipt_pdf
 from ptut_library.states.auth_state import AuthState
 
@@ -52,6 +54,11 @@ class FinesState(rx.State):
     waive_reason: str = ""
     show_waive_dialog: bool = False
 
+    # On-screen receipt
+    receipt: dict[str, str] = {}
+    receipt_fine_id: int = 0
+    show_receipt_dialog: bool = False
+
     error_msg: str = ""
     success_msg: str = ""
 
@@ -66,6 +73,7 @@ class FinesState(rx.State):
 
     def close_pay_dialog(self) -> None: self.show_pay_dialog = False
     def close_waive_dialog(self) -> None: self.show_waive_dialog = False
+    def set_show_receipt_dialog(self, is_open: bool) -> None: self.show_receipt_dialog = is_open
 
     async def load_fines(self):
         auth = await self.get_state(AuthState)
@@ -176,59 +184,38 @@ class FinesState(rx.State):
         except (PermissionError, ValueError) as exc:
             self.error_msg = str(exc)
 
-    async def download_receipt_pdf(self, fine_id_str: str):
-        """Generate & stream a printable ReportLab PDF receipt (ownership-checked)."""
+    async def _receipt_details(self, fine_id: int) -> dict[str, str]:
+        """Load one receipt, checking that the signed-in user may see it."""
         auth = await self.get_state(AuthState)
         with get_session() as session:
-            user = get_user_by_token(session, auth.session_token)
-            if user is None:
-                return rx.redirect("/login")
-            fine = session.get(Fine, int(fine_id_str))
+            user = require_authenticated(session, auth.session_token)
+            fine = session.get(Fine, fine_id)
             if fine is None:
-                self.error_msg = "Fine receipt not found."
-                return None
+                raise ValueError("Fine receipt not found.")
             if user.role == UserRole.STUDENT:
-                st_self = get_student_for_user(session, user)
-                if st_self is None or st_self.id != fine.student_id:
-                    self.error_msg = "You can only download receipts for your own fines."
-                    return None
+                own_record = get_student_for_user(session, user)
+                if own_record is None or own_record.id != fine.student_id:
+                    raise PermissionError("You can only view receipts for your own fines.")
+            return get_receipt_details(session, fine)
 
-            st = session.get(Student, fine.student_id)
-            book_title = "N/A"
-            accession_no = "N/A"
-            if fine.loan_id:
-                loan = session.get(Loan, fine.loan_id)
-                if loan:
-                    cp = session.get(BookCopy, loan.copy_id)
-                    bk = session.get(Book, cp.book_id) if cp else None
-                    if cp:
-                        accession_no = cp.accession_no
-                    if bk:
-                        book_title = bk.title
-            elif fine.loss_record_id:
-                rec = session.get(LossRecord, fine.loss_record_id)
-                if rec:
-                    cp = session.get(BookCopy, rec.copy_id)
-                    bk = session.get(Book, cp.book_id) if cp else None
-                    if cp:
-                        accession_no = cp.accession_no
-                    if bk:
-                        book_title = bk.title
+    async def open_receipt(self, fine_id_str: str):
+        """Show the receipt on screen, ready to print or download."""
+        self.clear_messages()
+        try:
+            self.receipt = await self._receipt_details(int(fine_id_str))
+        except (PermissionError, ValueError) as exc:
+            self.error_msg = str(exc)
+            return
+        self.receipt_fine_id = int(fine_id_str)
+        self.show_receipt_dialog = True
 
-            pdf_bytes = generate_fine_receipt_pdf(
-                receipt_no=fine.receipt_no,
-                student_name=st.full_name if st else "Unknown",
-                roll_number=st.roll_number if st else "—",
-                department=st.department if st else "—",
-                section=st.section if st else "—",
-                fine_type=fine.fine_type.value,
-                amount=f"{Decimal(fine.amount):.2f}",
-                calculation_detail=fine.calculation_detail,
-                status=fine.status.value,
-                issued_at=as_utc(fine.issued_at).strftime("%d %b %Y"),
-                paid_at=as_utc(fine.paid_at).strftime("%d %b %Y") if fine.paid_at else "",
-                waive_reason=fine.waive_reason or "",
-                book_title=book_title,
-                accession_no=accession_no,
-            )
-            return rx.download(data=pdf_bytes, filename=f"{fine.receipt_no}.pdf")
+    async def download_receipt_pdf(self):
+        """Download the open receipt as a ReportLab PDF."""
+        try:
+            details = await self._receipt_details(self.receipt_fine_id)
+        except (PermissionError, ValueError) as exc:
+            self.error_msg = str(exc)
+            self.show_receipt_dialog = False
+            return None
+        pdf_bytes = generate_fine_receipt_pdf(**details)
+        return rx.download(data=pdf_bytes, filename=f"{details['receipt_no']}.pdf")

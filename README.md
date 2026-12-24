@@ -1,60 +1,99 @@
-# PTUT Library Management System — Python (Reflex + SQLModel)
+# PTUT Library Management System
 
-A Python Reflex and SQLModel application for **Punjab Tianjin University of Technology (PTUT), Lahore**, with SQLite or PostgreSQL storage, bcrypt authentication, PDF reports, and Excel exports.
+A library management system for **Punjab Tianjin University of Technology (PTUT), Lahore**, written entirely in Python.
 
-## Local Setup & Run
+| Part | Python library |
+|---|---|
+| Web pages and buttons | Reflex |
+| Database (SQLite, or PostgreSQL) | SQLModel / SQLAlchemy |
+| Password protection | bcrypt |
+| PDF receipts and reports | ReportLab |
+| Excel reports | openpyxl |
 
-Windows PowerShell:
+## Install (once)
+
+You need Python 3.13 and an internet connection. In PowerShell, inside this folder:
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-$env:FRONTEND_PORT = "3001"
-reflex run
+python -m pip install -r requirements-dev.txt
 ```
 
-Open `http://localhost:3001`. The Python app uses `ptut_library.db` by default. Keep the existing service on port 3000 untouched.
+## Run
 
-## Admin Accounts & Registration
+```powershell
+.\.venv\Scripts\Activate.ps1
+reflex run --env prod
+```
 
-- No default admin or student login accounts are seeded.
-- Open the start page, switch to the **Sign Up** tab, and create an admin account with your full name, unique username, and password (8+ characters).
-- After sign up succeeds, switch to the **Login** tab to enter the dashboard.
+Open <http://localhost:3001>. Choose **Sign Up** to create an admin account, then **Login**.
 
-## Migrating Existing React App Data
+- The first start downloads and builds the pages, which can take several minutes. Start it well before a presentation.
+- Always activate the virtual environment first. Without it, pages open but buttons do not respond.
+- While editing code, plain `reflex run` reloads your changes, but each page opens slowly the first time.
 
-1. In the existing React app, open **Settings → Download Migration Backup**. If your data is in the deployed site, the export button must first be included in that deployment; a backup from `localhost` only contains data stored for the `localhost` origin. Do not select **Reset Demo Data**.
-2. Keep the React app available until you have imported and checked the backup. The Vercel React deployment is not switched by these local Python changes.
-3. Set `DATABASE_URL` to the Reflex database. For PostgreSQL, use a PostgreSQL URL in the local `.env` file. Set `LEGACY_AUTH_DATABASE_URL` to the existing Neon URL if you want to migrate signup accounts stored there as well. The migration reads account hashes; it does not copy session tokens.
-4. Install dependencies, then run the importer with the downloaded file:
-   ```powershell
-   python -m pip install -r requirements.txt
-   python -m ptut_library.migrate_browser_backup .\ptut-library-backup-YYYY-MM-DD.json
-   ```
-   Local `.ptut_data\admins.json` accounts are included automatically when present. Imported scrypt passwords remain usable; new accounts use bcrypt.
-5. Start Reflex with `SEED_SAMPLE_DATA=false` so the demo seeder does not add unrelated sample books:
-   ```powershell
-   $env:SEED_SAMPLE_DATA = "false"
-   $env:FRONTEND_PORT = "3001"
-   reflex run
-   ```
-6. Sign in again after migration. Existing sessions are intentionally not carried over.
+## Features
 
-The importer refuses to merge into a target database that already contains library records. It uses a transaction so a failed import does not leave a partial dataset. Keep the downloaded backup and a database backup until you have verified the imported counts.
+- Books and individual copies, with search and archiving
+- Student directory, profiles, and archiving
+- Issuing and returning books, with automatic late and damage fines
+- Lost and recovered books
+- Fine payments, waivers, and printable or PDF receipts
+- Activity log, and PDF and Excel reports
+- Editable library rules, and a button to restore the sample data
 
-## Switching from SQLite to PostgreSQL (or Supabase)
+## How the code is organised
 
-1. Set `DATABASE_URL` in `.env`:
-   ```env
-   DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/ptut_library
-   ```
-2. Restart the app — all SQLModel tables, foreign keys, `Numeric(10, 2)` amounts, and UTC timestamps work identically on PostgreSQL.
+```text
+rxconfig.py                 App settings (ports, database address)
+ptut_library/
+  ptut_library.py           Starting point: prepares the database and registers the pages
+  models.py                 Database tables, written as Python classes
+  database.py               Database connection
+  services/                 Library rules: lending, fines, students, login, reports
+  states/                   What happens when a user clicks or types
+  pages/                    What each screen looks like
+  components/               Parts shared between screens
+  seed.py, roster_data.py   Sample data
+tests/                      Automated tests
+```
 
-## Environment Variables
+### Example: what happens when a book is issued
 
-Copy `.env.example` to `.env`:
-- `DATABASE_URL` — defaults to `sqlite:///./ptut_library.db`
-- `LEGACY_AUTH_DATABASE_URL` — optional source Neon database URL used only by the migration command
-- `SESSION_TTL_HOURS` — defaults to `24`
-- `SEED_SAMPLE_DATA` — defaults to `true` (idempotent; skips if already seeded)
+1. `pages/circulation.py` draws the Issue Book form.
+2. The confirm button calls `confirm_issue_book` in `states/circulation_state.py`, which checks that the user is an admin.
+3. That calls `issue_book` in `services/lending_service.py`, which checks the rules: the borrowing limit, overdue books, unpaid fines, and whether the copy is available.
+4. The loan, the copy's new status, and an activity log entry are saved to the database together.
+
+### Is it really all Python?
+
+All the code in this project is Python. A web browser can only display HTML, CSS, and JavaScript, so Reflex generates those from the Python code when the app starts. They go into a `.web` folder that is created automatically and never edited by hand.
+
+## Default library rules
+
+| Rule | Default |
+|---|---|
+| Loan period | 14 days |
+| Books per student | 3 |
+| Late fine | Rs. 10 per day |
+| Damaged / torn book | 25% / 50% of the price |
+| Lost book | Price + Rs. 500 |
+
+Overdue books and unpaid fines block new loans. All of this can be changed under **Settings**.
+
+## Tests
+
+```powershell
+python -m pytest
+```
+
+## Importing data from the old website
+
+In the old website, open **Settings → Download Migration Backup**. Then import the file into an empty database, before starting the app for the first time:
+
+```powershell
+python -m ptut_library.migrate_browser_backup .\ptut-library-backup-YYYY-MM-DD.json
+```
+
+Afterwards, set `SEED_SAMPLE_DATA="false"` in `.env` so sample books are not added. The importer refuses to write into a database that already has records.

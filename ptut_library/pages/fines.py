@@ -1,4 +1,4 @@
-"""Fines ledger, payment/waiver dialogs, and ReportLab PDF receipt page."""
+"""Fines ledger, payment/waiver dialogs, and receipts page."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import reflex as rx
 
 from ptut_library import styles
 from ptut_library.components.layout import app_shell
+from ptut_library.components.receipt import receipt_dialog
 from ptut_library.components.ui import (
     empty_state,
     feedback_banner,
@@ -52,12 +53,12 @@ def _fine_row(f: dict[str, str]) -> rx.Component:
         rx.table.cell(
             rx.hstack(
                 rx.button(
-                    rx.icon("file-down", size=13),
-                    "PDF Receipt",
+                    rx.icon("receipt", size=13),
+                    "Receipt",
                     size="1",
                     variant="outline",
                     cursor="pointer",
-                    on_click=lambda: FinesState.download_receipt_pdf(f["id"]),
+                    on_click=lambda: FinesState.open_receipt(f["id"]),
                 ),
                 rx.cond(
                     AuthState.is_admin & (f["status"] == "unpaid"),
@@ -139,7 +140,7 @@ def fines_page() -> rx.Component:
     content = rx.vstack(
         page_header(
             "Fines & Receipts",
-            "Separate late, damage, and loss fines with downloadable ReportLab PDF receipts.",
+            "Separate late, damage, and loss fines with printable receipts and PDF downloads.",
         ),
         feedback_banner(FinesState.error_msg, FinesState.success_msg, FinesState.clear_messages),
         rx.grid(
@@ -191,6 +192,7 @@ def fines_page() -> rx.Component:
         ),
         pay_dialog,
         waive_dialog,
+        receipt_dialog(),
         spacing="4",
         width="100%",
     )

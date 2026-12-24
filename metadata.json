@@ -1,6 +1,0 @@
-{
-  "name": "PTUT Library Management System",
-  "description": "Python-only Library Management System (Reflex, SQLModel, SQLite/PostgreSQL-ready, ReportLab, openpyxl) for Punjab Tianjin University of Technology (PTUT).",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

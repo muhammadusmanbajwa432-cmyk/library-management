@@ -12,10 +12,13 @@ from ptut_library.models import (
     ActivityAction,
     Book,
     BookCondition,
+    BookCopy,
     Fine,
     FineStatus,
     FineType,
     LibrarySettings,
+    Loan,
+    LossRecord,
     Student,
 )
 from ptut_library.services.audit_service import log_activity
@@ -141,6 +144,42 @@ def create_fine_record(
         ),
     )
     return fine
+
+
+def _fine_copy(session: Session, fine: Fine) -> Optional[BookCopy]:
+    """Find the physical copy a fine relates to, directly or through its loan/loss record."""
+    copy_id = fine.copy_id
+    if copy_id is None and fine.loan_id:
+        loan = session.get(Loan, fine.loan_id)
+        copy_id = loan.copy_id if loan else None
+    if copy_id is None and fine.loss_record_id:
+        loss_record = session.get(LossRecord, fine.loss_record_id)
+        copy_id = loss_record.copy_id if loss_record else None
+    return session.get(BookCopy, copy_id) if copy_id else None
+
+
+def get_receipt_details(session: Session, fine: Fine) -> dict[str, str]:
+    """Collect the text shown on both the on-screen and the PDF receipt."""
+    student = session.get(Student, fine.student_id)
+    copy = _fine_copy(session, fine)
+    book_id = copy.book_id if copy else fine.book_id
+    book = session.get(Book, book_id) if book_id else None
+    return {
+        "receipt_no": fine.receipt_no,
+        "student_name": student.full_name if student else "Unknown",
+        "roll_number": student.roll_number if student else "—",
+        "department": student.department if student else "—",
+        "section": student.section if student else "—",
+        "fine_type": fine.fine_type.value,
+        "amount": f"{Decimal(fine.amount):.2f}",
+        "calculation_detail": fine.calculation_detail,
+        "status": fine.status.value,
+        "issued_at": as_utc(fine.issued_at).strftime("%d %b %Y"),
+        "paid_at": as_utc(fine.paid_at).strftime("%d %b %Y") if fine.paid_at else "",
+        "waive_reason": fine.waive_reason or "",
+        "book_title": book.title if book else "N/A",
+        "accession_no": copy.accession_no if copy else "N/A",
+    }
 
 
 def mark_fine_paid(session: Session, fine_id: int, actor_user_id: int) -> Fine:

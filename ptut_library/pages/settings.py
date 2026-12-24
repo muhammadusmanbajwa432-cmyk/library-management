@@ -11,10 +11,34 @@ from ptut_library.states.admin_state import AdminState
 
 
 def settings_page() -> rx.Component:
+    reset_dialog = rx.alert_dialog.root(
+        rx.alert_dialog.content(
+            rx.alert_dialog.title("Reset Sample PTUT Data"),
+            rx.alert_dialog.description(
+                "Delete all current books, students, loans, fines, and logs, and restore the original sample data? Library rules return to their defaults. This cannot be undone."
+            ),
+            rx.hstack(
+                rx.spacer(),
+                rx.button("Cancel", on_click=AdminState.close_reset_dialog, style=styles.BTN_SECONDARY_STYLE),
+                rx.button("Reset Data", on_click=AdminState.confirm_reset_data, style=styles.BTN_DANGER_STYLE),
+                spacing="2",
+                margin_top="16px",
+                width="100%",
+            ),
+        ),
+        open=AdminState.show_reset_dialog,
+    )
+
     content = rx.vstack(
         page_header(
             "Library Rules & Settings",
             "Changes apply immediately to new issues, returns, damage checks, and lost-book fines.",
+            rx.button(
+                rx.icon("rotate-ccw", size=15),
+                "Reset Demo Data",
+                on_click=AdminState.open_reset_dialog,
+                style=styles.BTN_SECONDARY_STYLE,
+            ),
         ),
         feedback_banner(AdminState.error_msg, AdminState.success_msg, AdminState.clear_messages),
         rx.box(
@@ -77,6 +101,7 @@ def settings_page() -> rx.Component:
             style=styles.CARD_STYLE,
             max_width="760px",
         ),
+        reset_dialog,
         spacing="4",
         width="100%",
     )

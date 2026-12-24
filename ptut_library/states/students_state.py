@@ -24,6 +24,7 @@ from ptut_library.models import (
 from ptut_library.services.audit_service import log_activity
 from ptut_library.services.auth_service import require_admin
 from ptut_library.services.fine_service import as_utc, get_student_unpaid_total
+from ptut_library.services.student_service import archive_student
 from ptut_library.states.auth_state import AuthState
 
 
@@ -46,6 +47,11 @@ class StudentsState(rx.State):
     f_section: str = "A"
     f_email: str = ""
     f_phone: str = ""
+
+    # Archive confirmation
+    show_archive_dialog: bool = False
+    archive_target_id: int = 0
+    archive_target_name: str = ""
 
     # Student profile view (/students/[student_id])
     profile_name: str = ""
@@ -251,6 +257,30 @@ class StudentsState(rx.State):
             self.show_student_form = False
             await self.load_students()
         except PermissionError as exc:
+            self.error_msg = str(exc)
+
+    def prompt_archive_student(self, student_id_str: str, name: str) -> None:
+        self.clear_messages()
+        self.archive_target_id = int(student_id_str)
+        self.archive_target_name = name
+        self.show_archive_dialog = True
+
+    def close_archive_dialog(self) -> None:
+        self.show_archive_dialog = False
+
+    async def confirm_archive_student(self):
+        auth = await self.get_state(AuthState)
+        self.clear_messages()
+        self.show_archive_dialog = False
+        try:
+            with get_session() as session:
+                admin = require_admin(session, auth.session_token)
+                student = archive_student(
+                    session, student_id=self.archive_target_id, actor_user_id=admin.id or 0
+                )
+                self.success_msg = f"Archived {student.full_name}. Their history is preserved."
+            await self.load_students()
+        except (PermissionError, ValueError) as exc:
             self.error_msg = str(exc)
 
     async def load_profile(self):

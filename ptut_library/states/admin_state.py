@@ -24,6 +24,7 @@ from ptut_library.models import (
     User,
     UserRole,
 )
+from ptut_library.seed import reset_sample_data
 from ptut_library.services.audit_service import log_activity
 from ptut_library.services.auth_service import require_admin
 from ptut_library.services.fine_service import as_utc
@@ -63,6 +64,7 @@ class AdminState(rx.State):
     s_block_overdue: bool = True
     s_block_unpaid: bool = True
     s_updated_at: str = ""
+    show_reset_dialog: bool = False
 
     error_msg: str = ""
     success_msg: str = ""
@@ -347,6 +349,26 @@ class AdminState(rx.State):
             self.s_block_unpaid = cfg.block_on_unpaid_fines
             self.s_updated_at = as_utc(cfg.updated_at).strftime("%d %b %Y · %H:%M UTC")
         return None
+
+    def open_reset_dialog(self) -> None:
+        self.clear_messages()
+        self.show_reset_dialog = True
+
+    def close_reset_dialog(self) -> None:
+        self.show_reset_dialog = False
+
+    async def confirm_reset_data(self):
+        auth = await self.get_state(AuthState)
+        self.show_reset_dialog = False
+        try:
+            with get_session() as session:
+                require_admin(session, auth.session_token)
+                reset_sample_data(session)
+        except PermissionError as exc:
+            self.error_msg = str(exc)
+            return
+        await self.load_settings()
+        self.success_msg = "Sample PTUT dataset restored. Admin accounts were kept."
 
     async def save_settings(self):
         auth = await self.get_state(AuthState)
