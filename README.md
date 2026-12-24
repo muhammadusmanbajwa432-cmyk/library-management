@@ -20,6 +20,14 @@ Open `http://localhost:3000` in your browser. The database (`ptut_library.db`) i
 - Open the start page, switch to the **Sign Up** tab, and create an admin account with your full name, unique username, and password (8+ characters).
 - After sign up succeeds, switch to the **Login** tab to enter the dashboard.
 
+## Vercel Authentication Setup
+
+- Install the **Neon Postgres** integration from the Vercel Marketplace and connect it to this project. The integration provides `DATABASE_URL`; the API also accepts `POSTGRES_URL`.
+- The `/api/auth/*` functions create their account and session tables automatically on first use. Keep the database URL in Vercel environment variables; do not commit it.
+- If Vercel shows its own sign-in page or API requests return `401` before reaching the app, review **Project Settings → Deployment Protection** and use an unprotected production URL for public access.
+- There are no demo credentials. Create the first admin through **Sign Up** after connecting the database.
+- Local `npm run dev` continues to use `.ptut_data/admins.json`; Vercel uses the connected Postgres database.
+
 ## Switching from SQLite to PostgreSQL (or Supabase)
 
 1. Uncomment and install `psycopg[binary]` in `requirements.txt`.
