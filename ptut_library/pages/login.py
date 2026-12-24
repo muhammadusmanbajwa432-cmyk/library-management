@@ -142,6 +142,20 @@ def _signup_form() -> rx.Component:
                 style=styles.INPUT_STYLE,
             ),
         ),
+        rx.cond(
+            AuthState.needs_signup_code,
+            field_group(
+                "Sign-up Code",
+                rx.input(
+                    type="password",
+                    placeholder="Ask the library administrator",
+                    value=AuthState.signup_code,
+                    on_change=AuthState.set_signup_code,
+                    style=styles.INPUT_STYLE,
+                ),
+            ),
+            rx.fragment(),
+        ),
         rx.button(
             "Sign Up",
             on_click=AuthState.handle_signup,

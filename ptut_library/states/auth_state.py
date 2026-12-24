@@ -12,6 +12,7 @@ from ptut_library.services.auth_service import (
     get_user_by_token,
     register_admin,
     revoke_session_token,
+    signup_code_required,
 )
 
 
@@ -47,6 +48,7 @@ class AuthState(rx.State):
     signup_username: str = ""
     signup_password: str = ""
     signup_confirm_password: str = ""
+    signup_code: str = ""
     signup_error: str = ""
 
     mobile_menu_open: bool = False
@@ -54,6 +56,10 @@ class AuthState(rx.State):
     @rx.var
     def is_admin(self) -> bool:
         return self.is_authenticated and self.user_role == UserRole.ADMIN.value
+
+    @rx.var
+    def needs_signup_code(self) -> bool:
+        return signup_code_required()
 
     @rx.var
     def is_student(self) -> bool:
@@ -83,6 +89,9 @@ class AuthState(rx.State):
 
     def set_signup_confirm_password(self, value: str) -> None:
         self.signup_confirm_password = value
+
+    def set_signup_code(self, value: str) -> None:
+        self.signup_code = value
 
     def toggle_mobile_menu(self) -> None:
         self.mobile_menu_open = not self.mobile_menu_open
@@ -139,6 +148,7 @@ class AuthState(rx.State):
                     username=self.signup_username,
                     password=self.signup_password,
                     confirm_password=self.signup_confirm_password,
+                    signup_code=self.signup_code,
                 )
             self.login_username = admin.username
             self.login_password = ""
@@ -146,6 +156,7 @@ class AuthState(rx.State):
             self.signup_username = ""
             self.signup_password = ""
             self.signup_confirm_password = ""
+            self.signup_code = ""
             self.auth_tab = "login"
             self.login_success = (
                 f"Admin account '{admin.username}' created. Please sign in to open the dashboard."

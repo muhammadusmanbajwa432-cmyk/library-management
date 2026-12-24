@@ -82,6 +82,10 @@ All the code in this project is Python. A web browser can only display HTML, CSS
 
 Overdue books and unpaid fines block new loans. All of this can be changed under **Settings**.
 
+## Sign-up code
+
+Every account is an admin, so an online copy must not let strangers sign up. Set `SIGNUP_CODE` to a long, random value (in `.env`, or in the hosting service's settings) and share it only with library staff. With PostgreSQL, sign-up stays closed until a code is set. On your own computer with SQLite, the code is optional.
+
 ## Tests
 
 ```powershell

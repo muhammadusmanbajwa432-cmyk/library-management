@@ -13,6 +13,7 @@ from typing import Optional
 import bcrypt
 from sqlmodel import Session, delete, func, select
 
+from ptut_library import database
 from ptut_library.models import AuthSession, Student, User, UserRole
 
 SESSION_TTL_HOURS = int(os.getenv("SESSION_TTL_HOURS", "24"))
@@ -68,6 +69,22 @@ def normalize_username(raw: str) -> str:
     return raw.strip().lower()
 
 
+def signup_code_required() -> bool:
+    """Require a code when one is set, and always when using an online database."""
+    return bool(os.getenv("SIGNUP_CODE", "").strip()) or not database.IS_SQLITE
+
+
+def check_signup_code(provided: str) -> None:
+    """Reject sign-ups that do not know the secret code from the SIGNUP_CODE setting."""
+    if not signup_code_required():
+        return
+    expected = os.getenv("SIGNUP_CODE", "").strip()
+    if not expected:
+        raise ValueError("Sign-up is closed because no sign-up code has been set.")
+    if not hmac.compare_digest(provided.strip().encode(), expected.encode()):
+        raise ValueError("The sign-up code is not correct.")
+
+
 def register_admin(
     session: Session,
     *,
@@ -75,8 +92,10 @@ def register_admin(
     username: str,
     password: str,
     confirm_password: str,
+    signup_code: str = "",
 ) -> User:
     """Create a new unique Admin account."""
+    check_signup_code(signup_code)
     cleaned_name = full_name.strip()
     cleaned_username = normalize_username(username)
 
