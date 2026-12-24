@@ -1,21 +1,22 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { defineHandler } from 'nitro';
 import {
   getAuthSql,
   getBearerToken,
   handleAuthError,
   hashSessionToken,
+  jsonResponse,
+  methodNotAllowed,
   parseAdminRecord,
-  requireMethod,
   toPublicAdmin,
-} from '../../lib/auth-api';
+} from '../../../lib/auth-api';
 
-export default async function me(req: VercelRequest, res: VercelResponse): Promise<void> {
-  if (!requireMethod(req, res, 'GET')) return;
+export default defineHandler(async (event) => {
+  const request = event.req;
+  if (request.method !== 'GET') return methodNotAllowed('GET');
 
-  const token = getBearerToken(req);
+  const token = getBearerToken(request);
   if (!token) {
-    res.status(401).json({ ok: false, message: 'Not authenticated.' });
-    return;
+    return jsonResponse({ ok: false, message: 'Not authenticated.' }, 401);
   }
 
   try {
@@ -29,13 +30,12 @@ export default async function me(req: VercelRequest, res: VercelResponse): Promi
       LIMIT 1
     `;
     if (!admins[0]) {
-      res.status(401).json({ ok: false, message: 'Session expired or invalid.' });
-      return;
+      return jsonResponse({ ok: false, message: 'Session expired or invalid.' }, 401);
     }
     const admin = parseAdminRecord(admins[0]);
     if (!admin) throw new Error('Session query returned an invalid admin record.');
-    res.status(200).json({ ok: true, admin: toPublicAdmin(admin) });
+    return jsonResponse({ ok: true, admin: toPublicAdmin(admin) });
   } catch (error) {
-    handleAuthError(res, error);
+    return handleAuthError(error);
   }
-}
+});

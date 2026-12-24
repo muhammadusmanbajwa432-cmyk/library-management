@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+.nitro/
+.output/
 coverage/
 .DS_Store
 *.log

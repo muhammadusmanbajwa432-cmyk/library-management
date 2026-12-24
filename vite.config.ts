@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {nitro} from 'nitro/vite';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -9,6 +10,7 @@ export default defineConfig(() => {
 
   return {
     plugins: [
+      nitro(),
       react(),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like

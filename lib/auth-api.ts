@@ -1,6 +1,5 @@
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,40}$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -68,20 +67,37 @@ export async function getAuthSql(): Promise<AuthSql> {
   return sql;
 }
 
-export function requireMethod(
-  req: VercelRequest,
-  res: VercelResponse,
-  method: string,
-): boolean {
-  res.setHeader('Cache-Control', 'no-store');
-  if (req.method === method) return true;
-  res.setHeader('Allow', method);
-  res.status(405).json({ ok: false, message: 'Method not allowed.' });
-  return false;
+export function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers?: HeadersInit,
+): Response {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set('Cache-Control', 'no-store');
+  responseHeaders.set('Content-Type', 'application/json; charset=utf-8');
+  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+}
+
+export function methodNotAllowed(allowed: string): Response {
+  return jsonResponse(
+    { ok: false, message: 'Method not allowed.' },
+    405,
+    { Allow: allowed },
+  );
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export async function readAuthBody(request: Request): Promise<Record<string, unknown> | Response> {
+  try {
+    const body: unknown = await request.json();
+    if (isRecord(body)) return body;
+  } catch {
+    return jsonResponse({ ok: false, message: 'A valid JSON request body is required.' }, 400);
+  }
+  return jsonResponse({ ok: false, message: 'A valid JSON request body is required.' }, 400);
 }
 
 export function parseAdminRecord(value: unknown): AdminRecord | undefined {
@@ -165,22 +181,21 @@ export function hashSessionToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-export function getBearerToken(req: VercelRequest): string {
-  const header = req.headers.authorization;
-  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return '';
+export function getBearerToken(request: Request): string {
+  const header = request.headers.get('authorization');
+  if (!header || !header.startsWith('Bearer ')) return '';
   return header.slice('Bearer '.length).trim();
 }
 
-export function handleAuthError(res: VercelResponse, error: unknown): void {
+export function handleAuthError(error: unknown): Response {
   if (error instanceof AuthDatabaseConfigurationError) {
-    res.status(503).json({ ok: false, message: error.message });
-    return;
+    return jsonResponse({ ok: false, message: error.message }, 503);
   }
   console.error('Vercel auth API request failed:', error);
-  res.status(503).json({
-    ok: false,
-    message: 'Authentication service is temporarily unavailable.',
-  });
+  return jsonResponse(
+    { ok: false, message: 'Authentication service is temporarily unavailable.' },
+    503,
+  );
 }
 
 export const authConstants = {

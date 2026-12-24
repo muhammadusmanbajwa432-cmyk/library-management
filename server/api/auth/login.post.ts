@@ -1,28 +1,30 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { defineHandler } from 'nitro';
 import {
   authConstants,
   createSessionToken,
   getAuthSql,
   handleAuthError,
   hashPassword,
-  isRecord,
+  jsonResponse,
+  methodNotAllowed,
   normalizeUsername,
   parseStoredAdminRecord,
-  requireMethod,
+  readAuthBody,
   toPublicAdmin,
   verifyPassword,
   type StoredAdminRecord,
-} from '../../lib/auth-api';
+} from '../../../lib/auth-api';
 
-export default async function login(req: VercelRequest, res: VercelResponse): Promise<void> {
-  if (!requireMethod(req, res, 'POST')) return;
+export default defineHandler(async (event) => {
+  const request = event.req;
+  if (request.method !== 'POST') return methodNotAllowed('POST');
 
-  const body = isRecord(req.body) ? req.body : {};
+  const body = await readAuthBody(request);
+  if (body instanceof Response) return body;
   const username = typeof body.username === 'string' ? normalizeUsername(body.username) : '';
   const password = typeof body.password === 'string' ? body.password : '';
   if (!username || !password) {
-    res.status(400).json({ ok: false, message: 'Enter your username and password.' });
-    return;
+    return jsonResponse({ ok: false, message: 'Enter your username and password.' }, 400);
   }
 
   try {
@@ -34,17 +36,14 @@ export default async function login(req: VercelRequest, res: VercelResponse): Pr
       LIMIT 1
     `;
     const adminRecord = admins[0];
-
     if (!adminRecord) {
       await hashPassword(password, '00'.repeat(16));
-      res.status(401).json({ ok: false, message: 'Invalid username or password.' });
-      return;
+      return jsonResponse({ ok: false, message: 'Invalid username or password.' }, 401);
     }
     const admin: StoredAdminRecord | undefined = parseStoredAdminRecord(adminRecord);
     if (!admin) throw new Error('Login query returned an invalid admin record.');
     if (!(await verifyPassword(password, admin.password_salt, admin.password_hash))) {
-      res.status(401).json({ ok: false, message: 'Invalid username or password.' });
-      return;
+      return jsonResponse({ ok: false, message: 'Invalid username or password.' }, 401);
     }
 
     const { token, tokenHash } = createSessionToken();
@@ -55,8 +54,8 @@ export default async function login(req: VercelRequest, res: VercelResponse): Pr
       VALUES (${tokenHash}, ${admin.id}, ${expiresAt})
     `;
 
-    res.status(200).json({ ok: true, token, admin: toPublicAdmin(admin) });
+    return jsonResponse({ ok: true, token, admin: toPublicAdmin(admin) });
   } catch (error) {
-    handleAuthError(res, error);
+    return handleAuthError(error);
   }
-}
+});
